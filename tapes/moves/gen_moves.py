@@ -132,9 +132,14 @@ def build(cast: dict, registry: dict, signatures: dict, catalog: dict) -> list[d
         if reg is None:
             errors.append(f"{aid}: not in agent_registry.yaml")
             continue
-        sig_key = entry.get("signature") or reg.get("signature")
+        override = entry.get("signature")
+        if override and override not in signatures:
+            errors.append(f"{aid}: signature override {override} is not in agent_signatures.yaml")
+            continue
+        sig_key = override or reg.get("signature")
         sig = signatures.get(sig_key)
         if sig is None:
+            # Only an agent with no explicit override falls back to the grey card.
             sig = dict(FALLBACK_SIG)
             sig_key = None
         toggles = reg.get("chit_toggles") or {}

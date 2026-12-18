@@ -78,7 +78,7 @@ cast:
       - {signal: claw.task.complete.v1, dim: fit}
 
   - agent: opencode
-    launch: pmoves/scripts/kilo-pmoves.sh   # no opencode launcher of its own on main
+    launch: opencode   # the binary itself; PMOVES has no wrapper and sets OPENCODE_CONFIG (agent_registry.yaml)
     moves:
       - {skill: opencode}
       - {skill: github-pr-workflow}

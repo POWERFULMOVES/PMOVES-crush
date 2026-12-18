@@ -55,3 +55,16 @@ def test_tape_is_valid_vhs_shape():
     allowed = ("Output", "Set", "Type", "Enter", "Sleep", "Hide", "Show", "Ctrl+U", "#")
     assert all(line.startswith(allowed) for line in tape.splitlines() if line)
     assert '"cursor": "#0EA5E9"' in tape
+
+
+def test_unknown_signature_override_is_refused():
+    c = cast([])
+    c["cast"][0]["signature"] = "no-such-signature"
+    with pytest.raises(gm.CastError, match="no-such-signature"):
+        gm.build(c, REGISTRY, SIGS, CATALOG)
+
+
+def test_missing_registry_signature_still_falls_back():
+    reg = {"crush": dict(REGISTRY["crush"], signature="unlisted")}
+    (f,) = gm.build(cast([]), reg, SIGS, CATALOG)
+    assert f["sig_key"] is None
