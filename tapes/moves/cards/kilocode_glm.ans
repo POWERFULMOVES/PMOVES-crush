@@ -1,0 +1,23 @@
+[38;2;86;95;137m────────────────────────────────────────────────────────────────────────────────────────────[0m
+ [38;2;5;150;105m[1m▲  KILOCODE GLM[0m                                             [38;2;86;95;137mstandard · agent/llm · stage_2[0m
+[38;2;86;95;137m────────────────────────────────────────────────────────────────────────────────────────────[0m
+ [1mHYPERDIMENSIONS[0m  [38;2;52;211;153mδ ■[0m   [38;2;52;211;153mκ ■[0m   [38;2;86;95;137mHz □[0m   [38;2;52;211;153mF ■[0m   [38;2;52;211;153mA ■[0m   [38;2;86;95;137m4/5 charged[0m
+ [38;2;86;95;137mlayers[0m L0 L2 L4   [38;2;86;95;137mvoice[0m architectural   [38;2;86;95;137msignature[0m kilocode
+ [38;2;86;95;137menter [0mpmoves/scripts/kilo-pmoves.sh
+[38;2;86;95;137m────────────────────────────────────────────────────────────────────────────────────────────[0m
+ [1mMOVE LIST[0m
+  [38;2;5;150;105m1[0m  [1mKilocode Blueprint Impl           [0m [38;2;52;211;153m δ ⚡[0m  [38;2;86;95;137mskill kilocode-blueprint-impl[0m
+       Blueprint-first feature implementation for PMOVES.AI using GLM-5.2 coding plan. Use…
+  [38;2;5;150;105m2[0m  [1mKilocode MCP Dev                  [0m [38;2;52;211;153m F ⚡[0m  [38;2;86;95;137mskill kilocode-mcp-dev[0m
+       MCP server development and integration for PMOVES.AI. Use when building MCP servers…
+  [38;2;5;150;105m3[0m  [1mKilocode Hyperdims                [0m [38;2;52;211;153m κ ⚡[0m  [38;2;86;95;137mskill kilocode-hyperdims[0m
+       Execute hyperdimensional operations for PMOVES BoTZ tactical partner dynamics on th…
+  [38;2;5;150;105m4[0m  [1mKilocode Wave Collapse            [0m [38;2;52;211;153m F ⚡[0m  [38;2;86;95;137mskill kilocode-wave-collapse[0m
+       Execute wave-function collapse operations for hyperdimensional state space navigati…
+  [38;2;5;150;105m5[0m  [1mKilocode CHIT Sign                [0m [38;2;52;211;153m A ⚡[0m  [38;2;86;95;137mskill kilocode-chit-sign[0m
+       Sign Graphiti trail entries with DARKXSIDE COCREATOR witness attribution for PMOVES…
+  [38;2;5;150;105m6[0m  [1mSignal: claw.task.complete        [0m [38;2;52;211;153m F ⚡[0m  [38;2;86;95;137mnats claw.task.complete.v1[0m
+       publishes claw.task.complete.v1 on NATS
+[38;2;86;95;137m────────────────────────────────────────────────────────────────────────────────────────────[0m
+ [38;2;86;95;137m⚡ charged: this agent's chit_toggles let that dimension steer the move   · inert[0m
+

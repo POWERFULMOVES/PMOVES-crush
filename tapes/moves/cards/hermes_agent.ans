@@ -1,0 +1,23 @@
+[38;2;86;95;137m────────────────────────────────────────────────────────────────────────────────────────────[0m
+ [38;2;4;120;87m[1m★  HERMES AGENT[0m                                              [38;2;86;95;137mutility · agent/api · stage_1[0m
+[38;2;86;95;137m────────────────────────────────────────────────────────────────────────────────────────────[0m
+ [1mHYPERDIMENSIONS[0m  [38;2;110;231;183mδ ■[0m   [38;2;110;231;183mκ ■[0m   [38;2;86;95;137mHz □[0m   [38;2;110;231;183mF ■[0m   [38;2;110;231;183mA ■[0m   [38;2;86;95;137m4/5 charged[0m
+ [38;2;86;95;137mlayers[0m L0 L1 L2 L4   [38;2;86;95;137mvoice[0m analytical   [38;2;86;95;137msignature[0m hermes-agent
+ [38;2;86;95;137menter [0mpmoves/scripts/hermes-pmoves
+[38;2;86;95;137m────────────────────────────────────────────────────────────────────────────────────────────[0m
+ [1mMOVE LIST[0m
+  [38;2;4;120;87m1[0m  [1mHermes Agent                      [0m [38;2;110;231;183m κ ⚡[0m  [38;2;86;95;137mskill hermes-agent[0m
+       Use, configure, theme, extend, and orchestrate Hermes Agent.
+  [38;2;4;120;87m2[0m  [1mHermes PMOVES PR Review           [0m [38;2;86;95;137mHz ·[0m  [38;2;86;95;137mskill hermes-pmoves-pr-review[0m
+       PMOVES.AI Hermes Agent PR review workflow — review, fix, and merge PRs with Hermes-…
+  [38;2;4;120;87m3[0m  [1mHermes PR Workflow                [0m [38;2;110;231;183m A ⚡[0m  [38;2;86;95;137mskill hermes-pr-workflow[0m
+       Automate GitHub PR workflows: review, cherry-pick, merge (rebase), and salvage as r…
+  [38;2;4;120;87m4[0m  [1mHermes Agent Integration          [0m [38;2;110;231;183m κ ⚡[0m  [38;2;86;95;137mskill hermes-agent-integration[0m
+       Launch, manage, and troubleshoot HERMES Agent (NousResearch) within PMOVES.AI. Cove…
+  [38;2;4;120;87m5[0m  [1mSignal: hermes.skill.curated      [0m [38;2;110;231;183m δ ⚡[0m  [38;2;86;95;137mnats hermes.skill.curated.v1[0m
+       publishes hermes.skill.curated.v1 on NATS
+  [38;2;4;120;87m6[0m  [1mSignal: hermes.delegate.completed [0m [38;2;110;231;183m F ⚡[0m  [38;2;86;95;137mnats hermes.delegate.completed.v1[0m
+       publishes hermes.delegate.completed.v1 on NATS
+[38;2;86;95;137m────────────────────────────────────────────────────────────────────────────────────────────[0m
+ [38;2;86;95;137m⚡ charged: this agent's chit_toggles let that dimension steer the move   · inert[0m
+
