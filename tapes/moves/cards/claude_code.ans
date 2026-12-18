@@ -1,0 +1,23 @@
+[38;2;86;95;137m────────────────────────────────────────────────────────────────────────────────────────────[0m
+ [38;2;124;58;237m[1m◆  CLAUDE CODE[0m                                              [38;2;86;95;137mstandard · agent/llm · stage_2[0m
+[38;2;86;95;137m────────────────────────────────────────────────────────────────────────────────────────────[0m
+ [1mHYPERDIMENSIONS[0m  [38;2;167;139;250mδ ■[0m   [38;2;167;139;250mκ ■[0m   [38;2;86;95;137mHz □[0m   [38;2;167;139;250mF ■[0m   [38;2;167;139;250mA ■[0m   [38;2;86;95;137m4/5 charged[0m
+ [38;2;86;95;137mlayers[0m L0 L2 L4   [38;2;86;95;137mvoice[0m analytical   [38;2;86;95;137msignature[0m claude-opus
+ [38;2;86;95;137menter [0mpmoves/scripts/claude-pmoves.sh
+[38;2;86;95;137m────────────────────────────────────────────────────────────────────────────────────────────[0m
+ [1mMOVE LIST[0m
+  [38;2;124;58;237m1[0m  [1mGithub Code Review                [0m [38;2;86;95;137mHz ·[0m  [38;2;86;95;137mskill github-code-review[0m
+       Review PRs: diffs, inline comments via gh or REST.
+  [38;2;124;58;237m2[0m  [1mPMOVES Pair Review                [0m [38;2;86;95;137mHz ·[0m  [38;2;86;95;137mskill pmoves-pair-review[0m
+       Reciprocal pair-review workflow for parallel agent-session PRs — any fleet harness…
+  [38;2;124;58;237m3[0m  [1mPMOVES PR Merge                   [0m [38;2;167;139;250m A ⚡[0m  [38;2;86;95;137mskill pmoves-pr-merge[0m
+       Merge a PMOVES.AI pull request into main through the guarded closeout target — whic…
+  [38;2;124;58;237m4[0m  [1mKnown Roads                       [0m [38;2;167;139;250m F ⚡[0m  [38;2;86;95;137mskill known-roads[0m
+       Answer what the damage-control guard protects and what the sanctioned route is BEFO…
+  [38;2;124;58;237m5[0m  [1mPMOVES CHIT Sign                  [0m [38;2;167;139;250m A ⚡[0m  [38;2;86;95;137mskill pmoves-chit-sign[0m
+       Sign a CHIT trail payload, file the register rows through the register TOOLING (nev…
+  [38;2;124;58;237m6[0m  [1mClaude Code                       [0m [38;2;167;139;250m κ ⚡[0m  [38;2;86;95;137mskill claude-code[0m
+       Delegate coding to Claude Code CLI (features, PRs).
+[38;2;86;95;137m────────────────────────────────────────────────────────────────────────────────────────────[0m
+ [38;2;86;95;137m⚡ charged: this agent's chit_toggles let that dimension steer the move   · inert[0m
+

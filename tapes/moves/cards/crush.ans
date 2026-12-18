@@ -1,0 +1,23 @@
+[38;2;86;95;137m────────────────────────────────────────────────────────────────────────────────────────────[0m
+ [38;2;14;165;233m[1m◇  CRUSH[0m                                                     [38;2;86;95;137mstandard · ui/agent · stage_1[0m
+[38;2;86;95;137m────────────────────────────────────────────────────────────────────────────────────────────[0m
+ [1mHYPERDIMENSIONS[0m  [38;2;86;95;137mδ □[0m   [38;2;86;95;137mκ □[0m   [38;2;86;95;137mHz □[0m   [38;2;86;95;137mF □[0m   [38;2;125;211;252mA ■[0m   [38;2;86;95;137m1/5 charged[0m
+ [38;2;86;95;137mlayers[0m L0 L2 L4   [38;2;86;95;137mvoice[0m companion   [38;2;86;95;137msignature[0m crush
+ [38;2;86;95;137menter [0mpmoves/scripts/crush-pmoves
+[38;2;86;95;137m────────────────────────────────────────────────────────────────────────────────────────────[0m
+ [1mMOVE LIST[0m
+  [38;2;14;165;233m1[0m  [1mPMOVES Cipher Memory              [0m [38;2;125;211;252m A ⚡[0m  [38;2;86;95;137mskill pmoves-cipher-memory[0m
+       Enable persistent memory across Claude Code sessions for PMOVES.AI development.
+  [38;2;14;165;233m2[0m  [1mPMOVES Terminal Fleet             [0m [38;2;86;95;137m F ·[0m  [38;2;86;95;137mskill pmoves-terminal-fleet[0m
+       Use when picking or forking terminals for nodes.
+  [38;2;14;165;233m3[0m  [1mPMOVES Fleet Ops                  [0m [38;2;86;95;137m F ·[0m  [38;2;86;95;137mskill pmoves-fleet-ops[0m
+       Use when building fleet services: sentinel, funnel, lanes.
+  [38;2;14;165;233m4[0m  [1mField Brief                       [0m [38;2;86;95;137m δ ·[0m  [38;2;86;95;137mskill field-brief[0m
+       Template a KiloCode implementation brief at .kilo/command/<name>.md. Generates the…
+  [38;2;14;165;233m5[0m  [1mSignal: crush.graphiti.discovered [0m [38;2;125;211;252m A ⚡[0m  [38;2;86;95;137mnats crush.graphiti.discovered.v1[0m
+       publishes crush.graphiti.discovered.v1 on NATS
+  [38;2;14;165;233m6[0m  [1mSignal: shape.trace.recorded      [0m [38;2;86;95;137mHz ·[0m  [38;2;86;95;137mnats shape.trace.recorded.v1[0m
+       publishes shape.trace.recorded.v1 on NATS
+[38;2;86;95;137m────────────────────────────────────────────────────────────────────────────────────────────[0m
+ [38;2;86;95;137m⚡ charged: this agent's chit_toggles let that dimension steer the move   · inert[0m
+
