@@ -1,0 +1,119 @@
+# Move lists for the PMOVES agents (AGInT), rendered as VHS tapes by gen_moves.py.
+#
+# Every agent, glyph, colour, class, type, stage, layer and hyperdimension toggle
+# is READ from PMOVES.AI (pmoves/config/agent_registry.yaml and
+# pmoves/config/agent_signatures.yaml). Every move names a skill that must exist
+# in the PMOVES-skills catalog, or a NATS subject the registry says the agent
+# publishes. The generator refuses anything it cannot find, so a card can only
+# show what the fleet actually has.
+#
+# What this file decides (edit freely):
+#   - which agents are on the select screen, and in what order
+#   - which skills and signals each agent shows as its moves
+#   - which hyperdimension each skill category leans on (dimension_by_category)
+
+# The five hyperdimensions are the geometry state vector in
+# pmoves/docs/AGENTS/PMOVES_HYPERDIMENSIONS_CONTROL_PLANE.md. An agent's
+# chit_toggles in agent_registry.yaml say which ones steer it: a move on a
+# dimension the agent is toggled for is "charged", otherwise "inert".
+dimensions:
+  delta: {symbol: "δ", name: "delta proxy", toggle: delta_sensitive, effect: "retrieval grounding and generation freedom"}
+  kappa: {symbol: "κ", name: "curvature", toggle: kappa_sensitive, effect: "hierarchical plans and thread chains"}
+  hz:    {symbol: "Hz", name: "spectral entropy", toggle: hz_sensitive, effect: "filtering and consensus passes"}
+  fit:   {symbol: "F", name: "swarm fitness", toggle: swarm_participant, effect: "swarm pack selection"}
+  attr:  {symbol: "A", name: "attribution", toggle: attribution_gated, effect: "publish gated on proof"}
+
+# Proposed: which dimension a skill category leans on, by the runtime action the
+# control plane doc gives each signal. A move can override it with `dim:`.
+dimension_by_category:
+  github: attr
+  devops: fit
+  harness-lanes: fit
+  autonomous-ai-agents: kappa
+  software-development: delta
+  productivity: delta
+  media: delta
+  comfy: delta
+  comfy-build: delta
+  find-skills: delta
+
+cast:
+  - agent: claude_code
+    signature: claude-opus   # registry says "claude-code", which has no entry in agent_signatures.yaml yet
+    launch: pmoves/scripts/claude-pmoves.sh
+    moves:
+      - {skill: github-code-review, dim: hz}
+      - {skill: pmoves-pair-review, dim: hz}
+      - {skill: pmoves-pr-merge}
+      - {skill: known-roads}
+      - {skill: pmoves-chit-sign, dim: attr}
+      - {skill: claude-code}
+
+  - agent: crush
+    launch: pmoves/scripts/crush-pmoves
+    moves:
+      - {skill: pmoves-cipher-memory, dim: attr}
+      - {skill: pmoves-terminal-fleet}
+      - {skill: pmoves-fleet-ops}
+      - {skill: field-brief}
+      - {signal: crush.graphiti.discovered.v1, dim: attr}
+      - {signal: shape.trace.recorded.v1, dim: hz}
+
+  - agent: codex_cli
+    launch: pmoves/scripts/codex-pmoves.sh
+    moves:
+      - {skill: codex}
+      - {skill: kanban-codex-lane}
+      - {skill: github-issue-to-pr}
+      - {skill: ci-expedition}
+
+  - agent: kilocode_glm
+    launch: pmoves/scripts/kilo-pmoves.sh
+    moves:
+      - {skill: kilocode-blueprint-impl, dim: delta}
+      - {skill: kilocode-mcp-dev}
+      - {skill: kilocode-hyperdims, dim: kappa}
+      - {skill: kilocode-wave-collapse}
+      - {skill: kilocode-chit-sign, dim: attr}
+      - {signal: claw.task.complete.v1, dim: fit}
+
+  - agent: opencode
+    launch: pmoves/scripts/kilo-pmoves.sh   # no opencode launcher of its own on main
+    moves:
+      - {skill: opencode}
+      - {skill: github-pr-workflow}
+      - {skill: pmoves-skills-cli}
+
+  - agent: kimi_code
+    launch: pmoves/scripts/kimi-pmoves.sh
+    moves:
+      - {skill: pmoves-kimi-bootstrap}
+      - {skill: find-skills}
+      - {skill: github-pr-workflow}
+
+  - agent: hermes_agent
+    launch: pmoves/scripts/hermes-pmoves
+    moves:
+      - {skill: hermes-agent}
+      - {skill: hermes-pmoves-pr-review, dim: hz}
+      - {skill: hermes-pr-workflow}
+      - {skill: hermes-agent-integration}
+      - {signal: hermes.skill.curated.v1, dim: delta}
+      - {signal: hermes.delegate.completed.v1, dim: fit}
+
+  - agent: agent_zero
+    signature: agent-zero-codex   # registry says "claude-opus", which would make its card look like Claude Code's
+    launch: make -C pmoves up-a0-archon-scoped SERVICES=agent-zero
+    moves:
+      - {skill: pmoves-agent-zero}
+      - {skill: a0-archon-bridge, dim: kappa}
+      - {skill: pmoves-mcp-gateway}
+      - {skill: agentgym-run, dim: fit}
+      - {signal: agent.tool.executed.v1, dim: fit}
+
+  - agent: archon
+    launch: make -C pmoves up-a0-archon-scoped SERVICES=archon
+    moves:
+      - {skill: a0-archon-bridge, dim: kappa}
+      - {skill: pmoves-n8n-archon-bridge, dim: kappa}
+      - {skill: pmoves-supabase, dim: delta}
