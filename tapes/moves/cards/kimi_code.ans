@@ -1,0 +1,17 @@
+[38;2;86;95;137m────────────────────────────────────────────────────────────────────────────────────────────[0m
+ [38;2;100;116;139m[1m○  KIMI CODE CLI[0m                                            [38;2;86;95;137mstandard · agent/llm · stage_2[0m
+[38;2;86;95;137m────────────────────────────────────────────────────────────────────────────────────────────[0m
+ [1mHYPERDIMENSIONS[0m  [38;2;148;163;184mδ ■[0m   [38;2;148;163;184mκ ■[0m   [38;2;86;95;137mHz □[0m   [38;2;148;163;184mF ■[0m   [38;2;148;163;184mA ■[0m   [38;2;86;95;137m4/5 charged[0m
+ [38;2;86;95;137mlayers[0m L0 L2 L4   [38;2;86;95;137mvoice[0m unsigned   [38;2;86;95;137msignature[0m no signature yet
+ [38;2;86;95;137menter [0mpmoves/scripts/kimi-pmoves.sh
+[38;2;86;95;137m────────────────────────────────────────────────────────────────────────────────────────────[0m
+ [1mMOVE LIST[0m
+  [38;2;100;116;139m1[0m  [1mPMOVES Kimi Bootstrap             [0m [38;2;148;163;184m κ ⚡[0m  [38;2;86;95;137mskill pmoves-kimi-bootstrap[0m
+       PMOVES-KIMI session bootstrap and model/agent selection guidance for Kimi Code CLI…
+  [38;2;100;116;139m2[0m  [1mFind Skills                       [0m [38;2;148;163;184m δ ⚡[0m  [38;2;86;95;137mskill find-skills[0m
+       Helps users discover and install agent skills when they ask questions like "how do…
+  [38;2;100;116;139m3[0m  [1mGithub PR Workflow                [0m [38;2;148;163;184m A ⚡[0m  [38;2;86;95;137mskill github-pr-workflow[0m
+       GitHub PR lifecycle: branch, commit, open, CI, merge.
+[38;2;86;95;137m────────────────────────────────────────────────────────────────────────────────────────────[0m
+ [38;2;86;95;137m⚡ charged: this agent's chit_toggles let that dimension steer the move   · inert[0m
+

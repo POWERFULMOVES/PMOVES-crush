@@ -1,0 +1,21 @@
+[38;2;86;95;137m────────────────────────────────────────────────────────────────────────────────────────────[0m
+ [38;2;29;78;216m[1m▣  AGENT ZERO[0m                                                  [38;2;86;95;137mstandard · agent/api · mega[0m
+[38;2;86;95;137m────────────────────────────────────────────────────────────────────────────────────────────[0m
+ [1mHYPERDIMENSIONS[0m  [38;2;147;197;253mδ ■[0m   [38;2;147;197;253mκ ■[0m   [38;2;147;197;253mHz ■[0m   [38;2;147;197;253mF ■[0m   [38;2;147;197;253mA ■[0m   [38;2;86;95;137m5/5 charged[0m
+ [38;2;86;95;137mlayers[0m L0 L1 L2 L2.5 L3 L4 L5   [38;2;86;95;137mvoice[0m terse   [38;2;86;95;137msignature[0m agent-zero-codex
+ [38;2;86;95;137menter [0mmake -C pmoves up-a0-archon-scoped SERVICES=agent-zero
+[38;2;86;95;137m────────────────────────────────────────────────────────────────────────────────────────────[0m
+ [1mMOVE LIST[0m
+  [38;2;29;78;216m1[0m  [1mPMOVES Agent Zero                 [0m [38;2;147;197;253m F ⚡[0m  [38;2;86;95;137mskill pmoves-agent-zero[0m
+       Use when operating Agent Zero: compose, MCP, smokes.
+  [38;2;29;78;216m2[0m  [1mA0 Archon Bridge                  [0m [38;2;147;197;253m κ ⚡[0m  [38;2;86;95;137mskill a0-archon-bridge[0m
+       Interact with Agent Zero and Archon through their documented integration points - t…
+  [38;2;29;78;216m3[0m  [1mPMOVES MCP Gateway                [0m [38;2;147;197;253m F ⚡[0m  [38;2;86;95;137mskill pmoves-mcp-gateway[0m
+       Use when building or debugging the Docker MCP gateway fork.
+  [38;2;29;78;216m4[0m  [1mAgentgym Run                      [0m [38;2;147;197;253m F ⚡[0m  [38;2;86;95;137mskill agentgym-run[0m
+       Launch an AgentGym RL training session on this node using the 4090 field runner con…
+  [38;2;29;78;216m5[0m  [1mSignal: agent.tool.executed       [0m [38;2;147;197;253m F ⚡[0m  [38;2;86;95;137mnats agent.tool.executed.v1[0m
+       publishes agent.tool.executed.v1 on NATS
+[38;2;86;95;137m────────────────────────────────────────────────────────────────────────────────────────────[0m
+ [38;2;86;95;137m⚡ charged: this agent's chit_toggles let that dimension steer the move   · inert[0m
+

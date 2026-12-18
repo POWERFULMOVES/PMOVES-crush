@@ -1,0 +1,19 @@
+[38;2;86;95;137m────────────────────────────────────────────────────────────────────────────────────────────[0m
+ [38;2;37;99;235m[1m■  CODEX CLI[0m                                                [38;2;86;95;137mstandard · agent/llm · stage_2[0m
+[38;2;86;95;137m────────────────────────────────────────────────────────────────────────────────────────────[0m
+ [1mHYPERDIMENSIONS[0m  [38;2;96;165;250mδ ■[0m   [38;2;96;165;250mκ ■[0m   [38;2;86;95;137mHz □[0m   [38;2;96;165;250mF ■[0m   [38;2;96;165;250mA ■[0m   [38;2;86;95;137m4/5 charged[0m
+ [38;2;86;95;137mlayers[0m L0 L2 L4   [38;2;86;95;137mvoice[0m terse   [38;2;86;95;137msignature[0m codex
+ [38;2;86;95;137menter [0mpmoves/scripts/codex-pmoves.sh
+[38;2;86;95;137m────────────────────────────────────────────────────────────────────────────────────────────[0m
+ [1mMOVE LIST[0m
+  [38;2;37;99;235m1[0m  [1mCodex                             [0m [38;2;96;165;250m κ ⚡[0m  [38;2;86;95;137mskill codex[0m
+       Delegate coding to OpenAI Codex CLI (features, PRs).
+  [38;2;37;99;235m2[0m  [1mKanban Codex Lane                 [0m [38;2;96;165;250m κ ⚡[0m  [38;2;86;95;137mskill kanban-codex-lane[0m
+       Use when a Hermes Kanban worker wants to run Codex CLI as an isolated implementatio…
+  [38;2;37;99;235m3[0m  [1mGithub Issue To PR                [0m [38;2;96;165;250m A ⚡[0m  [38;2;86;95;137mskill github-issue-to-pr[0m
+       Carry a GitHub issue to a verified PR with honest CI state.
+  [38;2;37;99;235m4[0m  [1mCI Expedition                     [0m [38;2;96;165;250m A ⚡[0m  [38;2;86;95;137mskill ci-expedition[0m
+       Diagnose PMOVES GHCR/CI failures by SIGNATURE before guessing a cause — startup_fai…
+[38;2;86;95;137m────────────────────────────────────────────────────────────────────────────────────────────[0m
+ [38;2;86;95;137m⚡ charged: this agent's chit_toggles let that dimension steer the move   · inert[0m
+
