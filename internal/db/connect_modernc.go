@@ -16,7 +16,7 @@ func openDBReadOnly(dbPath string) (*sql.DB, error) {
 	params.Set("_txlock", "immediate")
 	params.Set("mode", "ro")
 
-	dsn := fmt.Sprintf("file:%s?%s", dbPath, params.Encode())
+	dsn := fmt.Sprintf("file:%s?%s", dsnPathReplacer.Replace(dbPath), params.Encode())
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open database: %w", err)
@@ -29,14 +29,18 @@ func openDB(dbPath string) (*sql.DB, error) {
 	// Set pragmas for better performance via _pragma query params.
 	// Format: _pragma=name(value)
 	params := url.Values{}
-	for name, value := range pragmas {
-		params.Add("_pragma", fmt.Sprintf("%s(%s)", name, value))
+	for _, p := range pragmas {
+		if p.name == "auto_vacuum" {
+			params.Set("_auto_vacuum", p.value)
+			continue
+		}
+		params.Add("_pragma", fmt.Sprintf("%s(%s)", p.name, p.value))
 	}
 	// Use BEGIN IMMEDIATE so writers acquire the reserved lock up front,
 	// preventing deferred-to-writer upgrade deadlocks.
 	params.Set("_txlock", "immediate")
 
-	dsn := fmt.Sprintf("file:%s?%s", dbPath, params.Encode())
+	dsn := fmt.Sprintf("file:%s?%s", dsnPathReplacer.Replace(dbPath), params.Encode())
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open database: %w", err)
