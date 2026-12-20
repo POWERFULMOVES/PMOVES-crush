@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/charmbracelet/crush/internal/oauth"
@@ -83,11 +84,12 @@ type Handler struct {
 	// blocking initialization.
 	interactive bool
 
-	mu             sync.Mutex
-	cachedToken    *oauth2.Token
-	authURL        string
-	serverURL      string
-	onTokenRefresh func(*oauth.Token)
+	store TokenStore
+
+	mu          sync.Mutex
+	cachedToken *oauth2.Token
+	authURL     string
+	serverURL   string
 
 	// suppressBrowser, when true, prevents openURL from being invoked
 	// (the authorization URL is still recorded and logged). Used when
@@ -98,13 +100,21 @@ type Handler struct {
 
 var _ auth.OAuthHandler = (*Handler)(nil)
 
+// TokenStore persists an MCP server's OAuth token across restarts.
+type TokenStore interface {
+	// Save records a newly obtained or refreshed token.
+	Save(*oauth.Token)
+	// Remove forgets the saved token once the server rejects it for good.
+	Remove(reason error)
+}
+
 // NewHandler creates a new OAuth handler for an MCP server. savedToken,
 // if present, restores a prior session: its access/refresh tokens and
 // captured client registration are injected so the SDK can use and
 // silently refresh them without a browser round-trip. preregistered, if
 // set, supplies an explicit OAuth client for servers that do not support
-// dynamic client registration. onTokenRefresh is called whenever a token
-// is obtained or refreshed so the caller can persist it. interactive
+// dynamic client registration. store persists every obtained or refreshed
+// token and forgets one the server rejects. interactive
 // permits the browser flow; pass false for background connections
 // (startup) so a bad token never opens a browser.
 func NewHandler(
@@ -112,7 +122,7 @@ func NewHandler(
 	serverURL string,
 	savedToken *oauth.Token,
 	preregistered *oauth.OAuthClient,
-	onTokenRefresh func(*oauth.Token),
+	store TokenStore,
 	interactive bool,
 	callbackPort int,
 ) (*Handler, error) {
@@ -154,11 +164,11 @@ func NewHandler(
 	redirectURL := fmt.Sprintf("http://localhost:%d%s", port, callbackPath)
 
 	h := &Handler{
-		receiver:       receiver,
-		serverURL:      serverURL,
-		openURL:        browser.OpenURL,
-		interactive:    interactive,
-		onTokenRefresh: onTokenRefresh,
+		receiver:    receiver,
+		serverURL:   serverURL,
+		openURL:     browser.OpenURL,
+		interactive: interactive,
+		store:       store,
 	}
 	receiver.handler = h
 
@@ -171,9 +181,7 @@ func NewHandler(
 	newTokenSource := func(ctx context.Context, cfg *oauth2.Config, tok *oauth2.Token) (oauth2.TokenSource, error) {
 		h.persist(cfg, tok)
 		base := cfg.TokenSource(ctx, tok)
-		return NewSavingTokenSource(base, cfg, tok, func(c *oauth2.Config, t *oauth2.Token) {
-			h.persist(c, t)
-		}), nil
+		return newSavingTokenSource(base, cfg, tok, h.persist, h.invalidate), nil
 	}
 
 	cfg := &auth.AuthorizationCodeHandlerConfig{
@@ -181,6 +189,10 @@ func NewHandler(
 		AuthorizationCodeFetcher: receiver.fetchAuthorizationCode,
 		RequestRefreshToken:      true,
 		NewTokenSource:           newTokenSource,
+		// Some servers (e.g. Sentry) send the RFC 9207 iss parameter
+		// without advertising it in their metadata. Accept a matching
+		// unadvertised iss instead of failing the flow.
+		AcceptUnadvertisedIss: true,
 		// Use a metadata-fixing HTTP client so trailing-slash issuers in
 		// OAuth metadata responses don't trip the SDK's strict RFC 8414
 		// validation. Also rewrite internal-cluster redirects back to the
@@ -238,9 +250,7 @@ func NewHandler(
 			},
 		}
 		base := oc.TokenSource(context.Background(), restored)
-		cfg.InitialTokenSource = NewSavingTokenSource(base, oc, restored, func(c *oauth2.Config, t *oauth2.Token) {
-			h.persist(c, t)
-		})
+		cfg.InitialTokenSource = newSavingTokenSource(base, oc, restored, h.persist, h.invalidate)
 		h.cachedToken = restored
 	}
 
@@ -345,15 +355,11 @@ func (h *Handler) Authorize(ctx context.Context, req *http.Request, resp *http.R
 
 // persist records the latest token in memory and hands a serialisable
 // copy (including the client registration and endpoints from cfg) to the
-// caller-supplied saver.
+// store.
 func (h *Handler) persist(cfg *oauth2.Config, tok *oauth2.Token) {
 	h.mu.Lock()
 	h.cachedToken = tok
 	h.mu.Unlock()
-
-	if h.onTokenRefresh == nil {
-		return
-	}
 
 	out := &oauth.Token{
 		AccessToken:  tok.AccessToken,
@@ -372,7 +378,15 @@ func (h *Handler) persist(cfg *oauth2.Config, tok *oauth2.Token) {
 			AuthStyle:    int(cfg.Endpoint.AuthStyle),
 		}
 	}
-	h.onTokenRefresh(out)
+	h.store.Save(out)
+}
+
+// invalidate drops the rejected token from memory and from the store.
+func (h *Handler) invalidate(reason error) {
+	h.mu.Lock()
+	h.cachedToken = nil
+	h.mu.Unlock()
+	h.store.Remove(reason)
 }
 
 // Close shuts down the callback server.
@@ -422,6 +436,9 @@ type authFlight struct {
 	once   sync.Once
 	result *auth.AuthorizationResult
 	err    error
+
+	// joined counts callers waiting on this flight instead of opening a tab.
+	joined atomic.Int32
 }
 
 // settle records the outcome of the flight and wakes everyone waiting on
@@ -443,6 +460,7 @@ func (r *callbackReceiver) begin() (*authFlight, bool, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.flight != nil {
+		r.flight.joined.Add(1)
 		return r.flight, false, nil
 	}
 	if err := r.bindLocked(); err != nil {
@@ -588,7 +606,7 @@ func (r *callbackReceiver) fetchAuthorizationCode(ctx context.Context, args *aut
 	if !owned {
 		// Another request already opened the browser for this server. Wait
 		// for that redirect instead of opening a second tab.
-		slog.Debug("Joining in-progress MCP OAuth authorization", "name", r.serverName)
+		slog.Debug("Joining in-progress MCP OAuth authorization", "name", r.serverName, "waiting", flight.joined.Load())
 		return r.await(ctx, flight, false)
 	}
 	defer r.end(flight)
