@@ -1,9 +1,8 @@
 package styles
 
 import (
-	"image/color"
-
 	"fmt"
+	"image/color"
 	"log/slog"
 	"sort"
 	"strings"
@@ -253,6 +252,7 @@ func PMOVESArmor() Styles {
 
 	return s
 }
+
 // gruvboxDarkOpts returns the quickStyleOpts for the Gruvbox Dark theme,
 // using canonical colors from the morhetz/gruvbox palette.
 func gruvboxDarkOpts() quickStyleOpts {
