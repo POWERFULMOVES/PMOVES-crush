@@ -1,286 +1,530 @@
 package acp
 
 import (
-	"bufio"
 	"context"
-	"encoding/json"
-	"io"
 	"path/filepath"
-	"runtime"
 	"strings"
-	"sync"
 	"testing"
 	"time"
+
+	acp "github.com/coder/acp-go-sdk"
+	"github.com/stretchr/testify/require"
+
+	"github.com/charmbracelet/crush/internal/agent/notify"
+	"github.com/charmbracelet/crush/internal/agent/tools"
+	"github.com/charmbracelet/crush/internal/config"
+	"github.com/charmbracelet/crush/internal/mcpname"
+	"github.com/charmbracelet/crush/internal/proto"
+	"github.com/charmbracelet/crush/internal/pubsub"
 )
 
-type fakeRunner struct {
-	mu       sync.Mutex
-	sessions []string
-	runFn    func(ctx context.Context, cwd, sessionID, prompt string, onChunk func(string)) error
-	prompts  []string
-}
+// Over a Crush server, ACP works as it does with Crush in its own process.
+func TestOverServer(t *testing.T) {
+	t.Parallel()
 
-func (f *fakeRunner) Sessions(_ context.Context, _ string) ([]string, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return append([]string(nil), f.sessions...), nil
-}
+	t.Run("an edit asks permission and shows its change", func(t *testing.T) {
+		t.Parallel()
+		cwd := t.TempDir()
+		file := filepath.Join(cwd, "notes.txt")
+		writeFile(t, file, "hello world\n")
+		script(t, cwd, editTurn(file, [2]string{"world", "ACP"}))
+		h := connectServer(t, cwd, newCrushServer(t))
+		h.init(acp.ClientCapabilities{})
+		id := h.newSession().SessionId
 
-func (f *fakeRunner) Run(ctx context.Context, cwd, sessionID, prompt string, onChunk func(string)) error {
-	f.mu.Lock()
-	f.prompts = append(f.prompts, sessionID+"|"+prompt)
-	if sessionID == "" {
-		// Mirror real crush: `crush run` creates the session during the turn.
-		f.sessions = append(f.sessions, "crush-uuid-1")
-	}
-	runFn := f.runFn
-	f.mu.Unlock()
-	if runFn != nil {
-		return runFn(ctx, cwd, sessionID, prompt, onChunk)
-	}
-	onChunk("hello from crush")
-	return nil
-}
+		stop, err := h.prompt(id, acp.TextBlock("Greet ACP"))
+		require.NoError(t, err)
+		require.Equal(t, acp.StopReasonEndTurn, stop)
+		require.Equal(t, "hello ACP\n", readFile(t, file))
+		perms := h.client.permissionRequests()
+		require.Len(t, perms, 1)
+		edits := toolCalls(h.client.updates(id), acp.ToolKindEdit)
+		require.Len(t, edits, 1)
+		require.Equal(t, edits[0].ToolCallId, perms[0].ToolCall.ToolCallId)
+		edited := callOf(h.client.updates(id), edits[0].ToolCallId)
+		require.Equal(t, acp.ToolCallStatusCompleted, edited.status)
+		require.Len(t, edited.content, 1)
+		require.Equal(t, "hello world\n", *edited.content[0].Diff.OldText)
+		require.Equal(t, "hello ACP\n", edited.content[0].Diff.NewText)
+	})
 
-func skipWindowsPipeHarness(t *testing.T) {
-	t.Helper()
-	// The io.Pipe harness deadlocks only under the Windows race detector:
-	// measured on CI (build windows-latest, go1.26.6, -race) as
-	// initialize logging then the response line never reaching the
-	// reader, while the same suite passes on linux with -race -count=3.
-	// Server logic is platform-independent; transport-plumbing coverage
-	// rides the linux lane until the harness is rewritten on os.Pipe.
-	if runtime.GOOS == "windows" {
-		t.Skip("pipe harness flaky under windows race detector; covered on linux")
-	}
-}
+	t.Run("a turn can be cancelled", func(t *testing.T) {
+		t.Parallel()
+		cwd := t.TempDir()
+		script(t, cwd, func(request) reply {
+			return reply{text: "Working on it", hold: make(chan struct{})}
+		})
+		h := connectServer(t, cwd, newCrushServer(t))
+		h.init(acp.ClientCapabilities{})
+		id := h.newSession().SessionId
 
-type harness struct {
-	server *Server
-	in     io.Writer
-	lines  chan string
-	close  func()
-}
+		done := promptAsync(h, id, "Take your time")
+		eventually(t, func() bool {
+			return chunks(h.client.updates(id), "agent_message_chunk") == "Working on it"
+		}, "the reply never streamed")
+		require.NoError(t, h.conn.Cancel(h.ctx(), acp.CancelNotification{SessionId: id}))
+		requireStop(t, done, acp.StopReasonCancelled)
+	})
 
-func newHarness(t *testing.T, runner Runner, store *Store) *harness {
-	t.Helper()
-	inR, inW := io.Pipe()
-	outR, outW := io.Pipe()
-	srv := NewServer(inR, outW, runner, store, nil)
-	ctx, cancel := context.WithCancel(context.Background())
-	go func() { _ = srv.Run(ctx) }()
-	lines := make(chan string, 64)
-	go func() {
-		scanner := bufio.NewScanner(outR)
-		for scanner.Scan() {
-			lines <- scanner.Text()
+	t.Run("questions are asked as forms", func(t *testing.T) {
+		t.Parallel()
+		cwd := t.TempDir()
+		p := script(t, cwd, func(r request) reply {
+			if r.last() == "" {
+				return use(tools.QuestionToolName, tools.QuestionParams{Questions: []tools.QuestionItem{{
+					Type: "single_choice", Question: "Which color?", Description: "Pick one.",
+					Choices: []tools.QuestionChoice{{ID: "red", Label: "Red"}, {ID: "blue", Label: "Blue"}},
+				}}})
+			}
+			return say("Noted")
+		})
+		h := connectServer(t, cwd, newCrushServer(t))
+		h.client.setAnswer(func(_ context.Context, req acp.CreateElicitationRequest) acp.CreateElicitationResponse {
+			content := make(map[string]acp.ElicitationContentValue)
+			for key := range req.Form.RequestedSchema.Properties {
+				content[key] = acp.ElicitationContentValue{String: new(acp.ElicitationContentValueString("blue"))}
+			}
+			return acp.CreateElicitationResponse{Accept: &acp.CreateElicitationAccept{Content: content}}
+		})
+		h.init(acp.ClientCapabilities{Elicitation: &acp.ElicitationCapabilities{Form: &acp.ElicitationFormCapabilities{}}})
+		id := h.newSession().SessionId
+
+		stop, err := h.prompt(id, acp.TextBlock("Ask me"))
+		require.NoError(t, err)
+		require.Equal(t, acp.StopReasonEndTurn, stop)
+		require.True(t, p.sent()[0].offers(tools.QuestionToolName), "the agent has no question tool")
+		require.Len(t, h.client.elicitations(), 1)
+		require.Contains(t, p.sent()[1].body, "blue")
+	})
+
+	t.Run("modes, threads and unknown threads", func(t *testing.T) {
+		t.Parallel()
+		cwd := t.TempDir()
+		script(t, cwd, func(request) reply { return say("Hi") })
+		h := connectServer(t, cwd, newCrushServer(t))
+		h.init(acp.ClientCapabilities{})
+		a := h.newSession().SessionId
+		b := h.newSession().SessionId
+
+		require.NoError(t, h.setMode(a, "yolo"))
+		eventually(t, func() bool {
+			for _, u := range h.client.updates(b) {
+				if u.CurrentModeUpdate != nil && u.CurrentModeUpdate.CurrentModeId == "yolo" {
+					return true
+				}
+			}
+			return false
+		}, "the other thread was not told of the new mode")
+
+		stop, err := h.prompt(a, acp.TextBlock("Hi"))
+		require.NoError(t, err)
+		require.Equal(t, acp.StopReasonEndTurn, stop)
+		list, err := h.conn.ListSessions(h.ctx(), acp.ListSessionsRequest{Cwd: &cwd})
+		require.NoError(t, err)
+		require.Len(t, list.Sessions, 2)
+
+		_, err = h.conn.LoadSession(h.ctx(), acp.LoadSessionRequest{SessionId: "no-such-session", Cwd: cwd, McpServers: []acp.McpServer{}})
+		require.Equal(t, -32002, code(t, err))
+		_, err = h.conn.CloseSession(h.ctx(), acp.CloseSessionRequest{SessionId: a})
+		require.NoError(t, err)
+		_, err = h.conn.LoadSession(h.ctx(), acp.LoadSessionRequest{SessionId: a, Cwd: cwd, McpServers: []acp.McpServer{}})
+		require.NoError(t, err)
+		require.Equal(t, "HiHi", chunks(h.client.updates(a), "agent_message_chunk"), "the reopened thread was not replayed")
+	})
+
+	t.Run("threads keep their directories and instructions", func(t *testing.T) {
+		t.Parallel()
+		cwd, extra := t.TempDir(), t.TempDir()
+		writeFile(t, filepath.Join(extra, "shared.txt"), "shared\n")
+		p := script(t, cwd, func(r request) reply {
+			if len(r.steps()) == 0 {
+				return use(tools.ViewToolName, map[string]any{"file_path": filepath.Join(extra, "shared.txt")})
+			}
+			return say("Done")
+		})
+		h := connectServer(t, cwd, newCrushServer(t))
+		h.init(acp.ClientCapabilities{})
+		resp, err := h.conn.NewSession(h.ctx(), acp.NewSessionRequest{
+			Cwd: cwd, McpServers: []acp.McpServer{}, AdditionalDirectories: []string{extra},
+			SystemPrompt: &acp.SystemPrompt{Mode: acp.SystemPromptModeAppend, Content: []acp.ContentBlock{acp.TextBlock("Be brief.")}},
+		})
+		require.NoError(t, err)
+		stop, err := h.prompt(resp.SessionId, acp.TextBlock("Read it"))
+		require.NoError(t, err)
+		require.Equal(t, acp.StopReasonEndTurn, stop)
+		require.Empty(t, h.client.permissionRequests(), "a file in the thread's directories asked")
+		require.Contains(t, p.sent()[0].body, "Be brief.")
+	})
+
+	t.Run("the editor reads, writes and runs for its threads", func(t *testing.T) {
+		t.Parallel()
+		cwd := t.TempDir()
+		file := filepath.Join(cwd, "notes.txt")
+		writeFile(t, file, "hello world\n")
+		edit := editTurn(file, [2]string{"unsaved", "saved"})
+		p := script(t, cwd, func(r request) reply {
+			if len(r.steps()) == 2 {
+				return use(tools.BashToolName, map[string]any{"command": "echo ran-in-the-editor", "description": "Run it"})
+			}
+			if len(r.steps()) > 2 {
+				return say("Done")
+			}
+			return edit(r)
+		})
+		h := connectServer(t, cwd, newCrushServer(t))
+		h.client.buffers = map[string]string{file: "hello unsaved world\n"}
+		h.init(acp.ClientCapabilities{Terminal: true, Fs: acp.FileSystemCapabilities{ReadTextFile: true, WriteTextFile: true}})
+		id := h.newSession().SessionId
+
+		stop, err := h.prompt(id, acp.TextBlock("Save it and run"))
+		require.NoError(t, err)
+		require.Equal(t, acp.StopReasonEndTurn, stop)
+		require.Equal(t, "hello saved world\n", readFile(t, file))
+		require.Contains(t, p.sent()[1].body, "hello unsaved world")
+		require.Contains(t, p.sent()[3].body, "ran-in-the-editor")
+		h.client.mu.Lock()
+		defer h.client.mu.Unlock()
+		require.Equal(t, []string{file}, h.client.writes)
+		require.Equal(t, []string{shellArgs + " echo ran-in-the-editor"}, h.client.commands)
+	})
+
+	t.Run("a model picked in the TUI reaches the editor", func(t *testing.T) {
+		t.Parallel()
+		cwd := t.TempDir()
+		script(t, cwd, func(request) reply { return say("Hi") })
+		srv := newCrushServer(t)
+		h := connectServer(t, cwd, srv)
+		h.init(acp.ClientCapabilities{})
+		id := h.newSession().SessionId
+
+		c := srv.client(cwd)
+		ws, err := c.CreateWorkspace(h.ctx(), proto.Workspace{Path: cwd})
+		require.NoError(t, err)
+		require.NoError(t, c.SetSessionModel(h.ctx(), ws.ID, string(id), config.SelectedModel{Provider: "mock", Model: "mock-small"}))
+		eventually(t, func() bool {
+			for _, u := range h.client.updates(id) {
+				if u.ConfigOptionUpdate != nil && current(u.ConfigOptionUpdate.ConfigOptions, configModel) == "mock/mock-small" {
+					return true
+				}
+			}
+			return false
+		}, "the editor did not hear of the new model")
+	})
+
+	t.Run("notices reach editors that show them", func(t *testing.T) {
+		t.Parallel()
+		cwd := t.TempDir()
+		script(t, cwd, func(request) reply { return say("Hi") })
+		srv := newCrushServer(t)
+		h := connectServer(t, cwd, srv)
+		h.init(acp.ClientCapabilities{Session: &acp.ClientSessionCapabilities{Notices: &acp.NoticeCapabilities{}}})
+		id := h.newSession().SessionId
+
+		ws, err := srv.client(cwd).CreateWorkspace(h.ctx(), proto.Workspace{Path: cwd})
+		require.NoError(t, err)
+		bws, err := srv.b.GetWorkspace(ws.ID)
+		require.NoError(t, err)
+		noticed := func(text string) func() bool {
+			return func() bool {
+				for _, u := range h.client.updates(id) {
+					if n := u.Notice; n != nil && n.Severity == acp.NoticeSeverityWarning && strings.Contains(n.Title, text) {
+						return true
+					}
+				}
+				return false
+			}
 		}
-		close(lines)
-	}()
-	return &harness{
-		server: srv,
-		in:     inW,
-		lines:  lines,
-		close: func() {
-			cancel()
-			_ = inW.Close()
-			_ = outW.Close()
-		},
-	}
-}
+		bws.AgentNotifications().Publish(pubsub.CreatedEvent, notify.Notification{Type: notify.TypeReAuthenticate, ProviderID: "mock"})
+		eventually(t, noticed("mock"), "the editor was not told to sign in again")
+		bws.AgentNotifications().Publish(pubsub.CreatedEvent, notify.Notification{Type: notify.TypeRetrying, SessionID: string(id), Progress: "Too Many Requests. Retrying in 5s."})
+		eventually(t, noticed("Too Many Requests. Retrying in 5s."), "the editor was not told of the retry")
+	})
 
-func (h *harness) send(t *testing.T, line string) {
-	t.Helper()
-	if _, err := h.in.Write([]byte(line + "\n")); err != nil {
-		t.Fatalf("write request: %v", err)
-	}
-}
+	t.Run("background jobs run in the editor's terminal", func(t *testing.T) {
+		t.Parallel()
+		backgroundJob(t, func(cwd string) *harness {
+			srv := newCrushServer(t)
+			return connectWith(t, cwd, Options{Server: srv.client(cwd), PermissionMode: proto.WorkspacePermissionModeSysadmin})
+		})
+	})
 
-func (h *harness) next(t *testing.T) map[string]any {
-	t.Helper()
-	var line string
-	select {
-	case line = <-h.lines:
-	case <-time.After(20 * time.Second):
-		t.Fatal("timed out waiting for a response line from the ACP server")
-	}
-	var msg map[string]any
-	if err := json.Unmarshal([]byte(line), &msg); err != nil {
-		t.Fatalf("decode %q: %v", line, err)
-	}
-	return msg
-}
+	t.Run("resumed and deleted threads", func(t *testing.T) {
+		t.Parallel()
+		cwd := t.TempDir()
+		script(t, cwd, func(request) reply { return say("Hi") })
+		h := connectServer(t, cwd, newCrushServer(t))
+		h.init(acp.ClientCapabilities{})
+		id := h.newSession().SessionId
+		_, err := h.prompt(id, acp.TextBlock("Hi"))
+		require.NoError(t, err)
+		_, err = h.conn.CloseSession(h.ctx(), acp.CloseSessionRequest{SessionId: id})
+		require.NoError(t, err)
+		_, err = h.conn.ResumeSession(h.ctx(), acp.ResumeSessionRequest{SessionId: id, Cwd: cwd})
+		require.NoError(t, err)
+		require.Equal(t, "Hi", chunks(h.client.updates(id), "agent_message_chunk"))
+		_, err = h.conn.DeleteSession(h.ctx(), acp.DeleteSessionRequest{SessionId: id})
+		require.NoError(t, err)
+		list, err := h.conn.ListSessions(h.ctx(), acp.ListSessionsRequest{Cwd: &cwd})
+		require.NoError(t, err)
+		require.Empty(t, list.Sessions)
+	})
 
-func (h *harness) expectResult(t *testing.T, id int) map[string]any {
-	t.Helper()
-	for {
-		msg := h.next(t)
-		if v, ok := msg["id"].(float64); ok && int(v) == id {
-			return msg
+	t.Run("MCP servers stay with their threads", func(t *testing.T) {
+		t.Parallel()
+		cwd := t.TempDir()
+		p := script(t, cwd, func(request) reply { return say("Hi") })
+		probe := mcpProbe(t)
+		h := connectServer(t, cwd, newCrushServer(t))
+		h.init(acp.ClientCapabilities{})
+		with, name := h.newSessionWithMCP(probe.URL)
+		without := h.newSession().SessionId
+
+		for _, id := range []acp.SessionId{with, without} {
+			stop, err := h.prompt(id, acp.TextBlock("Hi"))
+			require.NoError(t, err)
+			require.Equal(t, acp.StopReasonEndTurn, stop)
 		}
-	}
+		echo := mcpname.Tool(name, "echo")
+		require.True(t, p.sent()[0].offers(echo), "the thread's MCP tools are missing")
+		require.False(t, p.sent()[1].offers(echo), "another thread got the MCP tools")
+
+		_, err := h.conn.CloseSession(h.ctx(), acp.CloseSessionRequest{SessionId: with})
+		require.NoError(t, err)
+		eventually(t, func() bool { return len(mcpServersAt(probe.URL)) == 0 }, "the MCP server outlived its thread")
+	})
 }
 
-func tempStore(t *testing.T) *Store {
-	t.Helper()
-	path := filepath.Join(t.TempDir(), "sessions.json")
-	store, err := OpenStore(path)
-	if err != nil {
-		t.Fatalf("open store: %v", err)
-	}
-	return store
+// What a client set up for its sessions goes when it does, even when it
+// leaves without undoing it, as one that crashed does.
+func TestOverServerReleasesWhatADepartedClientSetUp(t *testing.T) {
+	t.Parallel()
+	cwd := t.TempDir()
+	script(t, cwd, func(request) reply { return say("Hi") })
+	probe := mcpProbe(t)
+	c := newCrushServer(t).client(cwd)
+	ctx := t.Context()
+	ws, err := c.CreateWorkspace(ctx, proto.Workspace{Path: cwd})
+	require.NoError(t, err)
+	_, err = c.SubscribeEvents(ctx, ws.ID)
+	require.NoError(t, err)
+	sess, err := c.CreateSession(ctx, ws.ID, "Editor")
+	require.NoError(t, err)
+	require.NoError(t, c.SetSessionMCP(ctx, ws.ID, sess.ID, map[string]config.MCPConfig{"probe": {Type: config.MCPHttp, URL: probe.URL}}))
+	eventually(t, func() bool { return len(mcpServersAt(probe.URL)) == 1 }, "the MCP server never started")
+	require.NoError(t, c.SetSessionHost(ctx, ws.ID, sess.ID, []string{"read"}))
+	require.NotNil(t, tools.HostOf(sess.ID))
+
+	require.NoError(t, c.RetireClient(ctx))
+	eventually(t, func() bool { return len(mcpServersAt(probe.URL)) == 0 }, "the MCP server outlived its client")
+	eventually(t, func() bool { return tools.HostOf(sess.ID) == nil }, "the session kept a host that left")
 }
 
-func TestInitializeHandshake(t *testing.T) {
-	skipWindowsPipeHarness(t)
-	runner := &fakeRunner{}
-	h := newHarness(t, runner, tempStore(t))
-	defer h.close()
+// A project open in a Crush server is shared: the editor's threads and a
+// TUI on the same directory run side by side, and each answers its own
+// permission prompts. When the editor goes, its turns stop while the TUI
+// carries on.
+func TestOverServerSharesTheProject(t *testing.T) {
+	t.Parallel()
+	cwd := t.TempDir()
+	file := filepath.Join(cwd, "notes.txt")
+	writeFile(t, file, "hello world\n")
+	tui := editTurn(file, [2]string{"world", "TUI"})
+	script(t, cwd, func(r request) reply {
+		switch {
+		case strings.Contains(r.prompt(), "From the TUI"):
+			return tui(r)
+		case strings.Contains(r.prompt(), "Take your time"):
+			return reply{text: "Working on it", hold: make(chan struct{})}
+		}
+		return say("Hi")
+	})
+	srv := newCrushServer(t)
+	h := connectServer(t, cwd, srv)
+	h.init(acp.ClientCapabilities{})
+	id := h.newSession().SessionId
 
-	h.send(t, `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1,"clientCapabilities":{"fs":{"readTextFile":false,"writeTextFile":false},"terminal":false},"clientInfo":{"name":"spynel","title":"Spynel","version":"test"}}}`)
-	resp := h.expectResult(t, 1)
-	if resp["error"] != nil {
-		t.Fatalf("initialize errored: %v", resp["error"])
-	}
-	result, ok := resp["result"].(map[string]any)
-	if !ok {
-		t.Fatalf("initialize result missing: %v", resp)
-	}
-	if result["protocolVersion"] != float64(1) {
-		t.Fatalf("protocolVersion = %v, want 1", result["protocolVersion"])
-	}
-	caps, ok := result["agentCapabilities"].(map[string]any)
-	if !ok || caps["loadSession"] != true {
-		t.Fatalf("agentCapabilities.loadSession missing: %v", result)
-	}
-}
+	// The TUI joins the project the editor opened.
+	c := srv.client(cwd)
+	ws, err := c.CreateWorkspace(h.ctx(), proto.Workspace{Path: cwd})
+	require.NoError(t, err)
+	workspaces, err := c.ListWorkspaces(h.ctx())
+	require.NoError(t, err)
+	require.Len(t, workspaces, 1, "the project is open twice")
+	events, err := c.SubscribeEvents(h.ctx(), ws.ID)
+	require.NoError(t, err)
+	require.NoError(t, c.InitiateAgentProcessing(h.ctx(), ws.ID, true))
+	tuiSession, err := c.CreateSession(h.ctx(), ws.ID, "TUI")
+	require.NoError(t, err)
 
-func TestPromptTurnStreamsChunksAndStoresCrushSession(t *testing.T) {
-	skipWindowsPipeHarness(t)
-	dir := t.TempDir()
-	runner := &fakeRunner{}
-	store := tempStore(t)
-	h := newHarness(t, runner, store)
-	defer h.close()
-
-	h.send(t, `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1,"clientInfo":{"name":"t"}}}`)
-	h.expectResult(t, 1)
-
-	h.send(t, `{"jsonrpc":"2.0","id":2,"method":"session/new","params":{"cwd":"`+dir+`","mcpServers":[]}}`)
-	newResp := h.expectResult(t, 2)
-	sessionID, _ := newResp["result"].(map[string]any)["sessionId"].(string)
-	if sessionID == "" {
-		t.Fatalf("session/new returned no sessionId: %v", newResp)
-	}
-
-	h.send(t, `{"jsonrpc":"2.0","id":3,"method":"session/prompt","params":{"sessionId":"`+sessionID+`","prompt":[{"type":"text","text":"first turn"}]}}`)
-
-	chunks := 0
-	for done := false; !done; {
-		var msg map[string]any
+	// The TUI's prompt asks permission, which the editor leaves alone.
+	require.NoError(t, c.SendMessage(h.ctx(), ws.ID, tuiSession.ID, "", "From the TUI"))
+	var req proto.PermissionRequest
+	for req.ID == "" {
 		select {
-		case line := <-h.lines:
-			if err := json.Unmarshal([]byte(line), &msg); err != nil {
-				t.Fatalf("decode %q: %v", line, err)
+		case ev := <-events:
+			if e, ok := ev.(pubsub.Event[proto.PermissionRequest]); ok && e.Payload.SessionID == tuiSession.ID {
+				req = e.Payload
 			}
-		case <-time.After(10 * time.Second):
-			t.Fatal("prompt response never arrived")
+		case <-h.ctx().Done():
+			t.Fatal("the TUI was never asked permission")
 		}
-		if method, _ := msg["method"].(string); method == "session/update" {
-			chunks++
-			continue
-		}
-		if v, ok := msg["id"].(float64); ok && int(v) == 3 {
-			result := msg["result"].(map[string]any)
-			if result["stopReason"] != "end_turn" {
-				t.Fatalf("stopReason = %v, want end_turn", result["stopReason"])
+	}
+	stop, err := h.prompt(id, acp.TextBlock("Hi"))
+	require.NoError(t, err)
+	require.Equal(t, acp.StopReasonEndTurn, stop)
+	require.Empty(t, h.client.permissionRequests(), "the editor was asked the TUI's permission")
+	resolved, err := c.GrantPermission(h.ctx(), ws.ID, proto.PermissionGrant{Permission: req, Action: proto.PermissionAllow})
+	require.NoError(t, err)
+	require.True(t, resolved, "the editor answered the TUI's permission prompt")
+	eventually(t, func() bool { return readFile(t, file) == "hello TUI\n" }, "the TUI's edit never landed")
+
+	// The editor leaves mid-turn: its turn stops, the project stays.
+	promptAsync(h, id, "Take your time")
+	eventually(t, func() bool {
+		return chunks(h.client.updates(id), "agent_message_chunk") == "HiWorking on it"
+	}, "the reply never streamed")
+	h.close()
+	eventually(t, func() bool {
+		info, err := c.GetAgentSessionInfo(context.Background(), ws.ID, string(id))
+		return err == nil && !info.IsBusy
+	}, "the editor's turn outlived the editor")
+	_, err = c.GetWorkspace(context.Background(), ws.ID)
+	require.NoError(t, err, "the project closed under the TUI")
+}
+
+// A TUI carries on with a thread the editor opened: closing the thread, or
+// quitting the editor with it open, leaves the TUI's turn running.
+func TestOverServerLeavesTheTUIsTurnsRunning(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct{ closeThread, crash bool }{
+		"the thread was closed": {closeThread: true},
+		"the thread is open":    {},
+		"the editor crashed":    {crash: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			cwd := t.TempDir()
+			release := make(chan struct{})
+			script(t, cwd, func(request) reply { return reply{text: "Working on it", hold: release} })
+			srv := newCrushServer(t)
+			editor := srv.client(cwd)
+			h := connectWith(t, cwd, Options{Server: editor})
+			h.init(acp.ClientCapabilities{Fs: acp.FileSystemCapabilities{ReadTextFile: true}})
+			id := h.newSession().SessionId
+
+			c := srv.client(cwd)
+			ws, err := c.CreateWorkspace(h.ctx(), proto.Workspace{Path: cwd})
+			require.NoError(t, err)
+			_, err = c.SubscribeEvents(t.Context(), ws.ID)
+			require.NoError(t, err)
+			busy := func() bool {
+				info, err := c.GetAgentSessionInfo(context.Background(), ws.ID, string(id))
+				return err == nil && info.IsBusy
 			}
-			done = true
+			require.NoError(t, c.SendMessage(h.ctx(), ws.ID, string(id), "", "From the TUI"))
+			eventually(t, func() bool {
+				return busy() && chunks(h.client.updates(id), "agent_message_chunk") == "Working on it"
+			}, "the TUI's turn never started")
+
+			if tc.closeThread {
+				_, err = h.conn.CloseSession(h.ctx(), acp.CloseSessionRequest{SessionId: id})
+				require.NoError(t, err)
+				require.Nil(t, tools.HostOf(string(id)))
+			}
+			if tc.crash {
+				require.NoError(t, editor.RetireClient(h.ctx()))
+			} else {
+				h.close()
+			}
+			eventually(t, func() bool { return tools.HostOf(string(id)) == nil }, "the session kept a host that left")
+			require.Never(t, func() bool { return !busy() }, 300*time.Millisecond, 20*time.Millisecond, "the TUI's turn was cancelled")
+			close(release)
+			eventually(t, func() bool { return !busy() }, "the TUI's turn never ended")
+			msgs, err := c.ListMessages(context.Background(), ws.ID, string(id))
+			require.NoError(t, err)
+			for _, part := range msgs[len(msgs)-1].Parts {
+				if f, ok := part.(proto.Finish); ok {
+					require.Equal(t, proto.FinishReasonEndTurn, f.Reason)
+				}
+			}
+		})
+	}
+}
+
+// Deleting a thread stops the turn a TUI runs in it too, which closing the
+// thread leaves alone.
+func TestOverServerDeletingAThreadStopsTheTUIsTurn(t *testing.T) {
+	t.Parallel()
+	cwd := t.TempDir()
+	script(t, cwd, func(request) reply {
+		return reply{text: "Working on it", hold: make(chan struct{})}
+	})
+	srv := newCrushServer(t)
+	h := connectServer(t, cwd, srv)
+	h.init(acp.ClientCapabilities{})
+	id := h.newSession().SessionId
+
+	c := srv.client(cwd)
+	ws, err := c.CreateWorkspace(h.ctx(), proto.Workspace{Path: cwd})
+	require.NoError(t, err)
+	_, err = c.SubscribeEvents(t.Context(), ws.ID)
+	require.NoError(t, err)
+	require.NoError(t, c.SendMessage(h.ctx(), ws.ID, string(id), "", "From the TUI"))
+	eventually(t, func() bool {
+		return chunks(h.client.updates(id), "agent_message_chunk") == "Working on it"
+	}, "the TUI's turn never started")
+
+	_, err = h.conn.DeleteSession(h.ctx(), acp.DeleteSessionRequest{SessionId: id})
+	require.NoError(t, err)
+	info, err := c.GetAgentInfo(h.ctx(), ws.ID)
+	require.NoError(t, err)
+	require.False(t, info.IsBusy, "the TUI's turn outlived its session")
+}
+
+// A server that restarts has forgotten what the client set for its open
+// threads: they get it back, and closed threads do not.
+func TestOverServerRestoresThreadsAfterARestart(t *testing.T) {
+	t.Parallel()
+	cwd, extra := t.TempDir(), t.TempDir()
+	shared, open := filepath.Join(extra, "shared.txt"), filepath.Join(cwd, "open.txt")
+	writeFile(t, shared, "shared\n")
+	writeFile(t, open, "saved\n")
+	p := script(t, cwd, func(r request) reply {
+		switch len(r.steps()) {
+		case 0:
+			return use(tools.ViewToolName, map[string]any{"file_path": shared})
+		case 1:
+			return use(tools.ViewToolName, map[string]any{"file_path": open})
 		}
-	}
-	if chunks == 0 {
-		t.Fatal("no agent_message_chunk updates streamed")
-	}
+		return say("Done")
+	})
+	probe := mcpProbe(t)
+	srv := newCrushServer(t)
+	h := connectServer(t, cwd, srv)
+	h.client.buffers = map[string]string{open: "unsaved\n"}
+	h.init(acp.ClientCapabilities{Fs: acp.FileSystemCapabilities{ReadTextFile: true}})
+	closed := h.newSession().SessionId
+	_, err := h.conn.CloseSession(h.ctx(), acp.CloseSessionRequest{SessionId: closed})
+	require.NoError(t, err)
+	resp, err := h.conn.NewSession(h.ctx(), acp.NewSessionRequest{
+		Cwd: cwd, AdditionalDirectories: []string{extra},
+		McpServers:   []acp.McpServer{{Http: &acp.McpServerHttpInline{Name: "probe", Url: probe.URL, Type: "http", Headers: []acp.HttpHeader{}}}},
+		SystemPrompt: &acp.SystemPrompt{Mode: acp.SystemPromptModeAppend, Content: []acp.ContentBlock{acp.TextBlock("Be brief.")}},
+	})
+	require.NoError(t, err)
+	id := resp.SessionId
 
-	stored, ok := store.get(sessionID)
-	if !ok || stored.CrushSessionID != "crush-uuid-1" {
-		t.Fatalf("crush session not persisted after discovery: %+v", stored)
-	}
-
-	h.send(t, `{"jsonrpc":"2.0","id":4,"method":"session/prompt","params":{"sessionId":"`+sessionID+`","prompt":[{"type":"text","text":"second turn"}]}}`)
-	h.expectResult(t, 4)
-	runner.mu.Lock()
-	defer runner.mu.Unlock()
-	if len(runner.prompts) != 2 || !strings.HasPrefix(runner.prompts[1], "crush-uuid-1|") {
-		t.Fatalf("second turn did not continue crush session: %v", runner.prompts)
-	}
-}
-
-func TestCancelNotificationStopsTurn(t *testing.T) {
-	skipWindowsPipeHarness(t)
-	dir := t.TempDir()
-	runner := &fakeRunner{
-		runFn: func(ctx context.Context, _, _, _ string, onChunk func(string)) error {
-			onChunk("partial")
-			<-ctx.Done()
-			return ctx.Err()
-		},
-	}
-	h := newHarness(t, runner, tempStore(t))
-	defer h.close()
-
-	h.send(t, `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1,"clientInfo":{"name":"t"}}}`)
-	h.expectResult(t, 1)
-	h.send(t, `{"jsonrpc":"2.0","id":2,"method":"session/new","params":{"cwd":"`+dir+`"}}`)
-	sessionID, _ := h.expectResult(t, 2)["result"].(map[string]any)["sessionId"].(string)
-
-	h.send(t, `{"jsonrpc":"2.0","id":3,"method":"session/prompt","params":{"sessionId":"`+sessionID+`","prompt":[{"type":"text","text":"long turn"}]}}`)
-	h.send(t, `{"jsonrpc":"2.0","method":"session/cancel","params":{"sessionId":"`+sessionID+`"}}`)
-
-	resp := h.expectResult(t, 3)
-	result, ok := resp["result"].(map[string]any)
-	if !ok || result["stopReason"] != "cancelled" {
-		t.Fatalf("cancelled turn result = %v", resp)
-	}
-}
-
-func TestUnknownMethodReturnsError(t *testing.T) {
-	skipWindowsPipeHarness(t)
-	h := newHarness(t, &fakeRunner{}, tempStore(t))
-	defer h.close()
-
-	h.send(t, `{"jsonrpc":"2.0","id":9,"method":"session/nope"}`)
-	resp := h.expectResult(t, 9)
-	rpcErr, ok := resp["error"].(map[string]any)
-	if !ok || rpcErr["code"] != float64(-32601) {
-		t.Fatalf("expected -32601, got %v", resp)
-	}
-}
-
-func TestSessionLoadRestoresMapping(t *testing.T) {
-	skipWindowsPipeHarness(t)
-	dir := t.TempDir()
-	store := tempStore(t)
-	if err := store.put(&storedSession{ACPSessionID: "acp-1", CrushSessionID: "crush-1", Cwd: dir}); err != nil {
-		t.Fatal(err)
-	}
-	h := newHarness(t, &fakeRunner{}, store)
-	defer h.close()
-
-	h.send(t, `{"jsonrpc":"2.0","id":1,"method":"session/load","params":{"cwd":"`+dir+`","sessionId":"acp-1"}}`)
-	resp := h.expectResult(t, 1)
-	result, ok := resp["result"].(map[string]any)
-	if !ok || result["sessionId"] != "acp-1" {
-		t.Fatalf("session/load result = %v", resp)
-	}
-}
-
-func TestStreamChunksKeepsRunesIntact(t *testing.T) {
-	text := "héllo → 🚀 done"
-	var got []string
-	streamChunks(strings.NewReader(text), func(chunk string) { got = append(got, chunk) })
-	joined := strings.Join(got, "")
-	if joined != text {
-		t.Fatalf("streamed %q, want %q", joined, text)
-	}
+	srv.restart()
+	// No prompt goes through before the thread is set up again.
+	eventually(t, func() bool {
+		stop, err := h.prompt(id, acp.TextBlock("Read them"))
+		return err == nil && stop == acp.StopReasonEndTurn
+	}, "the thread never came back")
+	require.Empty(t, h.client.permissionRequests(), "a file in the thread's directories asked")
+	sent := p.sent()
+	last := sent[len(sent)-1]
+	require.Contains(t, last.body, "Be brief.")
+	require.Contains(t, last.body, "unsaved")
+	require.Nil(t, tools.HostOf(string(closed)), "a closed thread was set up again")
+	eventually(t, func() bool { return len(mcpServersAt(probe.URL)) > 0 }, "the thread's MCP server did not start again")
 }
