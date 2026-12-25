@@ -1,0 +1,17 @@
+[38;2;86;95;137m────────────────────────────────────────────────────────────────────────────────────────────[0m
+ [38;2;100;116;139m[1m○  ARCHON[0m                                                   [38;2;86;95;137mstandard · agent/llm · stage_2[0m
+[38;2;86;95;137m────────────────────────────────────────────────────────────────────────────────────────────[0m
+ [1mHYPERDIMENSIONS[0m  [38;2;148;163;184mδ ■[0m   [38;2;148;163;184mκ ■[0m   [38;2;148;163;184mHz ■[0m   [38;2;86;95;137mF □[0m   [38;2;148;163;184mA ■[0m   [38;2;86;95;137m4/5 charged[0m
+ [38;2;86;95;137mlayers[0m L0 L1 L2 L2.5 L4 L5   [38;2;86;95;137mvoice[0m unsigned   [38;2;86;95;137msignature[0m no signature yet
+ [38;2;86;95;137menter [0mmake -C pmoves up-a0-archon-scoped SERVICES=archon
+[38;2;86;95;137m────────────────────────────────────────────────────────────────────────────────────────────[0m
+ [1mMOVE LIST[0m
+  [38;2;100;116;139m1[0m  [1mA0 Archon Bridge                  [0m [38;2;148;163;184m κ ⚡[0m  [38;2;86;95;137mskill a0-archon-bridge[0m
+       Interact with Agent Zero and Archon through their documented integration points - t…
+  [38;2;100;116;139m2[0m  [1mPMOVES N8n Archon Bridge          [0m [38;2;148;163;184m κ ⚡[0m  [38;2;86;95;137mskill pmoves-n8n-archon-bridge[0m
+       Activates n8n and Archon as the local workflow and agent orchestration layer for em…
+  [38;2;100;116;139m3[0m  [1mPMOVES Supabase                   [0m [38;2;148;163;184m δ ⚡[0m  [38;2;86;95;137mskill pmoves-supabase[0m
+       Use when operating the PMOVES Supabase fleet tier.
+[38;2;86;95;137m────────────────────────────────────────────────────────────────────────────────────────────[0m
+ [38;2;86;95;137m⚡ charged: this agent's chit_toggles let that dimension steer the move   · inert[0m
+
